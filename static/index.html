@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NIFTY Expiry Risk Lab</title><style>
+body{margin:0;background:#eef1f4;color:#14213d;font:16px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:960px;margin:auto;padding:24px}h1{font-size:2rem;margin:0}
+form{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}label{display:grid}
+input,select,button{font:inherit;padding:8px;border:1px solid #8a94a6;border-radius:4px}
+button{background:#14213d;color:#fff;align-self:end;cursor:pointer}
+canvas{width:100%;background:#fff;border-bottom:3px solid #14213d}
+table{width:100%;border-collapse:collapse;margin-top:16px}td,th{padding:8px;text-align:right;border-bottom:1px solid #c5ccd6}
+td:first-child,th:first-child{text-align:left}.wrap{overflow-x:auto}#note{color:#c1121f}
+</style></head><body><main>
+<h1>Where could NIFTY be at expiry?</h1><p id="meta">Loading data…</p><p id="note" role="status"></p>
+<form id="f"><label>Strike<input id="strike" type="number" required min="1" step="50"></label>
+<label>Trading days left<input id="days" type="number" value="1" min="1" max="30"></label>
+<label>Option<select id="kind"><option value="call">Call</option><option value="put">Put</option></select></label>
+<label>Paths shown<select id="show"><option value="bates">Bates</option><option value="merton">Merton</option><option value="gbm">GBM</option></select></label>
+<button>Run simulation</button></form>
+<canvas id="c" width="1200" height="560" aria-label="Simulated price paths; dashed red line is the strike"></canvas>
+<div class="wrap"><table><thead><tr><th>Model</th><th>Model price</th><th>Chance of finishing in the money</th><th>Seller’s loss at 99th percentile</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>Research tool only, not trading advice. Values are index points.</p></main><script>
+const $=id=>document.getElementById(id);let data;
+function draw(){if(!data)return;const P=data[$("show").value].paths,K=+$("strike").value,x=$("c").getContext("2d");
+const all=P.flat().concat(K),lo=Math.min(...all),hi=Math.max(...all),Y=v=>540-(v-lo)/(hi-lo||1)*520,X=i=>i/(P[0].length-1)*1110;
+x.clearRect(0,0,1200,560);x.strokeStyle="rgba(29,111,165,.3)";x.setLineDash([]);
+for(const p of P){x.beginPath();p.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.stroke()}
+x.strokeStyle=x.fillStyle="#c1121f";x.setLineDash([10,6]);x.beginPath();x.moveTo(0,Y(K));x.lineTo(1110,Y(K));x.stroke();
+x.font="22px sans-serif";x.fillText(K,1118,Y(K)+7)}
+async function run(){$("note").textContent="Simulating…";
+try{const r=await fetch(`/api/simulate?strike=${$("strike").value}&days=${$("days").value}&kind=${$("kind").value}`);
+if(!r.ok)throw 0;data=await r.json();
+$("rows").innerHTML=Object.entries({gbm:"GBM",merton:"Merton",bates:"Bates"}).map(([k,n])=>`<tr><td>${n}</td><td>${data[k].price.toFixed(2)}</td><td>${(100*data[k].prob).toFixed(1)}%</td><td>${data[k].loss99.toFixed(1)}</td></tr>`).join("");
+draw();$("note").textContent=window.sample?"Sample data: these numbers are made up.":""}
+catch{$("note").textContent="Simulation failed. Check the inputs and that the server is running."}}
+$("f").onsubmit=e=>{e.preventDefault();run()};$("show").onchange=draw;
+fetch("/api/info").then(r=>r.json()).then(p=>{window.sample=p.source==="sample";$("meta").textContent=`Last close ${p.spot.toFixed(2)} on ${p.date}`;$("strike").value=Math.round(p.spot/50)*50;run()});
+</script></body></html>
